@@ -21,16 +21,6 @@ if use_nb_data_release
     data_id = string(data_name);
     folder = fullfile(release_dir, data_name, 'swimming', [data_name, '_processed']);
     image_dir = fullfile(release_dir, data_name, 'imaging', [data_name, '_registered']);
-else
-    raw_dir = 'F:\Data\Lightsheet\Astrocytes_direction\';
-    data_name = '20240121_2_1';
-    date = string(data_name(:,1:8));
-    data_id = string(data_name(:,1:12));
-
-    VR_dir = convertStringsToChars(strcat(raw_dir,date,'\VR\'));
-    Image_dir = convertStringsToChars(strcat(raw_dir,date,'\Volume\'));
-    folder = strcat(VR_dir,data_id,'_processed');
-    image_dir = convertStringsToChars(strcat(Image_dir,string(data_id),'_registered'));
 end
 
 if use_nb_data_release
@@ -58,19 +48,7 @@ cell_resp_processed = [];
 cell_resp_processed = read_LSstack_fast_float_astrodir2026(fullfile(image_dir,'\cell_resp_processed.stackf'),cell_resp_dim);
 disp('cell_resp_processed loaded');
 cell_info = [];
-if exist(fullfile(image_dir,'\cell_loc.csv'))
-    load(fullfile(image_dir,'\cell_info_processed.mat'));
-    disp('Registered cell locations loaded.');
-    cells = [];
-    for k = 1: cell_resp_dim(1)
-        cells(k,1) = cell_info(k).center_aligned(2);
-        cells(k,2) = cell_info(k).center_aligned(1);
-        cells(k,3) = cell_info(k).center_aligned(3);
-    end
-else
-    load(fullfile(image_dir,'\cell_info.mat'));
-    disp('Unregistered cell locations loaded.');
-end
+load(fullfile(image_dir,'\cell_info.mat'));
 
 m = 1;
 n = cell_resp_dim(2);
@@ -95,7 +73,7 @@ swim_ch1_mirror_ready_full = -swim_ch1_norm_full;
 swim_ch2_mirror_ready_full = swim_ch2_norm_full;
 
 num_directions = 12;
-trace_spacing = 0.14;
+trace_spacing = 0.35;
 
 row_ids = round(linspace(1, size(colormap_glia,1), num_directions));
 row_ids(row_ids < 1) = 1;
@@ -116,10 +94,7 @@ if shuffled_trials == 0
 end
 
 rho_standard = 0.1;
-mode1_trace_cache_dir = 'D:\WSJ\Mulab\Paper_inbox\astroglia_direction\colorful_calcium_traces';
-if ~exist(mode1_trace_cache_dir, 'dir')
-    mkdir(mode1_trace_cache_dir);
-end
+mode1_trace_cache_dir = 'D:\WSJ\Mulab\Paper_inbox\astroglia_direction\regression_figure';
 mode1_trace_cache_path = fullfile(mode1_trace_cache_dir, ...
     [char(data_name), '_mode1_trace_cache.mat']);
 mode1_trace_cache_version = 1;
@@ -158,7 +133,7 @@ end
 
 %% get mode1 timepoints for example
 
-main_fig = figure('Color','w','Position',[100 100 980 540]);
+main_fig = figure('Color','w','Position',[100 100 980 740]);
 hold on
 set(gca,'Color','w','XColor','k','YColor','k','Box','off','TickDir','out');
 
@@ -194,7 +169,7 @@ for m = 1:12
     xlim(x_window);
 end
 
-if ~use_mode1_trace_cache
+if ~use_mode1_trace_cache && isfolder(mode1_trace_cache_dir)
     cache_data_name = data_name;
     cache_version = mode1_trace_cache_version;
     cache_exp = Exp;
@@ -226,13 +201,25 @@ if ~isempty(stim_events)
     stim_events = sortrows(stim_events, 1);
 end
 
-moving_bar_bottom = -trace_spacing * (num_directions + 1.80);
 moving_bar_top = 0.20;
-swim_base = -trace_spacing * (num_directions + 3.15);
-swim_height = 0.26;
-direction_line_y = swim_base - 0.18;
+moving_bar_bottom = -trace_spacing * (num_directions + 1.80);
+layout_gap = 0.04;
+window_frames = x_scale_frames >= x_window(1) & x_scale_frames <= x_window(2);
+visible_traces = mode1_trace_mean_all(:, window_frames) - (1:num_directions).' * trace_spacing;
+visible_traces = visible_traces(isfinite(visible_traces));
+if ~isempty(visible_traces)
+    calcium_padding = max(layout_gap, moving_bar_top - max(visible_traces));
+    moving_bar_bottom = min(visible_traces) - calcium_padding;
+end
+
+direction_line_y = -trace_spacing * (num_directions + 3.15) - 0.18;
 direction_line_dx = 9;
 direction_line_dy = 0.070;
+swim_top = moving_bar_bottom - layout_gap;
+swim_bottom = direction_line_y + direction_line_dy + layout_gap;
+swim_height = max(0.26, (swim_top - swim_bottom) / 2);
+swim_base = swim_top - swim_height;
+direction_line_y = min(direction_line_y, swim_base - swim_height - direction_line_dy - layout_gap);
 ds = 50;
 
 stim_bar_intervals = [];
@@ -311,37 +298,50 @@ if ~isempty(swim_idx)
         'DisplayName', 'left swim');
 end
 
+direction_line_y = direction_line_y - direction_line_dy;
+direction_y_limits = [direction_line_y - 3 * direction_line_dy, 0.40];
+ylim(direction_y_limits);
+xlim(x_window);
+
 if ~isempty(stim_events)
+    % Equalize marker lengths in display coordinates while preserving angles.
+    axes_pixels = getpixelposition(gca);
+    pixels_per_x = axes_pixels(3) / diff(x_window);
+    pixels_per_y = axes_pixels(4) / diff(direction_y_limits);
+    theta = -pi/2 - (0:num_directions-1) * pi / 6;
+    direction_dx = cos(theta) * direction_line_dx;
+    direction_dy = sin(theta) * direction_line_dy;
+    original_lengths = hypot(direction_dx * pixels_per_x, direction_dy * pixels_per_y);
+    direction_scale = max(original_lengths) ./ original_lengths;
+
     for event_id = 1:size(stim_events,1)
         onset_s = stim_events(event_id,1);
         offset_s = stim_events(event_id,2);
         dir_id = stim_events(event_id,3);
         mid_s = (onset_s + offset_s) / 2;
-        theta = -pi/2 - (dir_id - 1) * pi / 6;
-
-        line_x = [mid_s, mid_s + cos(theta) * direction_line_dx];
-        line_y = [direction_line_y, direction_line_y + sin(theta) * direction_line_dy];
+        if mid_s < x_window(1)
+            continue
+        end
+        line_x = [mid_s, mid_s + direction_dx(dir_id) * direction_scale(dir_id)];
+        line_y = [direction_line_y, direction_line_y + direction_dy(dir_id) * direction_scale(dir_id)];
         plot(line_x, line_y, 'Color', trace_colors(dir_id,:), 'LineWidth', 2.3);
     end
 end
 
-ylim([direction_line_y - 0.14, 0.25]);
-xlim(x_window);
-
-scale_time_s = 10;
-scale_dff = 0.10;
+scale_time_s = 20;
+scale_dff = 0.20;
 scale_x = x_window(2) - 50;
-scale_y = -0.05;
-scale_font_size = 25;
+scale_y = 0.10;
+scale_font_size = 15;
 scale_text_gap = 5;
 plot([scale_x - scale_time_s, scale_x], [scale_y, scale_y], 'k', 'LineWidth', 1.8);
 plot([scale_x, scale_x], [scale_y, scale_y + scale_dff], 'k', 'LineWidth', 1.8);
-text(scale_x + scale_text_gap, scale_y + scale_dff * 2, '10 %', ...
+text(scale_x + scale_text_gap, scale_y + scale_dff, sprintf('%g%%', 100 * scale_dff), ...
     'Color', 'k', 'FontSize', scale_font_size, 'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle');
-text(scale_x + scale_text_gap, scale_y + scale_dff * 0.50, 'dff', ...
+text(scale_x + scale_text_gap, scale_y, '\Delta F/F_0', ...
     'Color', 'k', 'FontSize', scale_font_size, 'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle', ...
     'Interpreter', 'tex');
-text(scale_x - scale_time_s / 2, scale_y - 0.040, '10 s', ...
+text(scale_x - scale_time_s / 2, scale_y - 0.040, sprintf('%g s', scale_time_s), ...
     'Color', 'k', 'FontSize', scale_font_size, 'HorizontalAlignment', 'center', 'VerticalAlignment', 'top');
 
 set(gca, 'Visible', 'off', 'XTick', [], 'YTick', [], 'Box', 'off');
@@ -349,49 +349,14 @@ xlabel('');
 ylabel('');
 
 %%
-route = strcat('D:\WSJ\Mulab\Paper_inbox\astroglia_direction\colorful_calcium_traces\',data_name,'_fig5.pdf');
-route = Name_File_with_Suffix_astrodir2026(route);
-exportgraphics(gcf, route, 'ContentType', 'vector', 'Resolution', 300);
-
-%% plot direction-specific stimulus kernels
-kernel_fig = figure('Color', 'w', 'Position', [100 100 980 420], 'Visible', 'off');
-kernel_ax = axes(kernel_fig);
-hold(kernel_ax, 'on');
-set(kernel_ax, 'Color', 'w', 'XColor', 'k', 'YColor', 'k', ...
-    'Box', 'off', 'TickDir', 'out');
-
-kernel_height = 0.10;
-frame_samples = round(x_scale_frames * SamplingFreq);
-
-for m = 1:num_directions
-    Mode1_ = [];
-    Mode1_(2,:) = stages(m).onset;
-    Mode1_(3,:) = stages(m).offset;
-    Mode1_(1,:) = 1:size(Mode1_,2);
-
-    Mode1_square_kernel = make_full_square_kernel_astrodir2026(Mode1_, Exp);
-    kernel_trace = nan(size(x_scale_frames));
-    valid_frame_mask = frame_samples >= 1 & frame_samples <= numel(Mode1_square_kernel);
-    kernel_trace(valid_frame_mask) = Mode1_square_kernel(frame_samples(valid_frame_mask));
-    kernel_trace = (kernel_trace - 1) / 0.05 * kernel_height;
-    kernel_trace = kernel_trace - m * trace_spacing;
-
-    plot(kernel_ax, x_scale_frames, kernel_trace, ...
-        'Color', trace_colors(m,:), ...
-        'LineWidth', 1.6);
+figure_output_dir = fullfile(fileparts(mfilename('fullpath')), 'figures');
+if ~exist(figure_output_dir, 'dir')
+    mkdir(figure_output_dir);
 end
-
-xlim(kernel_ax, x_window);
-ylim(kernel_ax, [-trace_spacing * (num_directions + 0.8), 0.05]);
-set(kernel_ax, 'Visible', 'off', 'XTick', [], 'YTick', [], 'Box', 'off');
-xlabel(kernel_ax, '');
-ylabel(kernel_ax, '');
-
-kernel_route = strcat('D:\WSJ\Mulab\Paper_inbox\astroglia_direction\colorful_calcium_traces\', ...
-    data_name, '_kernels.pdf');
-kernel_route = Name_File_with_Suffix_astrodir2026(kernel_route);
-exportgraphics(kernel_fig, kernel_route, 'ContentType', 'vector', 'Resolution', 300);
-close(kernel_fig);
+route = fullfile(figure_output_dir, 'figure5.png');
+route = Name_File_with_Suffix_astrodir2026(route);
+exportgraphics(main_fig, route, 'Resolution', 300, 'BackgroundColor', 'white');
+fprintf('Saved Figure 5 to %s.\n', char(route));
 
 function y = normalize_swim_trace_01(x, baseline_prctile, scale_prctile)
 x = double(x(:));

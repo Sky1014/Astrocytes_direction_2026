@@ -40,7 +40,7 @@ end
 load(strcat(folder, '\', data_id, '_orient.mat'), 'orient');
 load(strcat(folder, '\', data_id, '_stages.mat'), 'stages');
 
-out_dir = 'D:\WSJ\Mulab\Paper_inbox\astroglia_direction\bilateral_swim';
+out_dir = fullfile(fileparts(mfilename('fullpath')), 'figures');
 if ~exist(out_dir, 'dir')
     mkdir(out_dir);
 end
@@ -64,39 +64,18 @@ swim_ch2_mirror_ready = swim_ch2_norm;
 green_swim = [0.47 0.76 0.36];
 pink_swim = [0.83 0.30 0.62];
 
-full_pdf = fullfile(out_dir, [char(data_id), '_bilateral_swim_full_window.pdf']);
-zoom_pdf = fullfile(out_dir, [char(data_id), '_bilateral_swim_cycle03_zoom.pdf']);
-full_pdf = Name_File_with_Suffix_astrodir2026(full_pdf);
-zoom_pdf = Name_File_with_Suffix_astrodir2026(zoom_pdf);
-
+out_png = Name_File_with_Suffix_astrodir2026(fullfile(out_dir, 'figure4.png'));
 full_stim_bar_intervals = collect_stim_on_intervals( ...
     orient, stages, swim_sample_window(1), swim_sample_window(end), SamplingFreq);
-
 plot_bilateral_swim(time_swim_window, swim_ch1_mirror_ready, swim_ch2_mirror_ready, ...
-    green_swim, pink_swim, full_pdf, full_stim_bar_intervals, [], [], 25);
+    green_swim, pink_swim, out_png, full_stim_bar_intervals, 25);
 
-[cycle_start, cycle_end, cycle_trial_id] = find_nth_complete_orientation_cycle( ...
-    stages, swim_sample_window(1), swim_sample_window(end), 3);
-zoom_mask = swim_sample_window >= cycle_start & swim_sample_window <= cycle_end;
-zoom_direction_events = collect_stage_events(stages, cycle_trial_id, SamplingFreq);
-zoom_stim_bar_intervals = collect_stim_on_intervals( ...
-    orient, stages, cycle_start, cycle_end, SamplingFreq);
-
-plot_bilateral_swim(time_swim_window(zoom_mask), ...
-    swim_ch1_mirror_ready(zoom_mask), swim_ch2_mirror_ready(zoom_mask), ...
-    green_swim, pink_swim, zoom_pdf, zoom_stim_bar_intervals, ...
-    zoom_direction_events, make_direction_colors(), 10);
-
-fprintf('Prepared and plotted swim quality traces for %s.\n', data_id);
-fprintf('Full window samples: %d to %d (%.3f to %.3f s).\n', ...
-    swim_sample_window(1), swim_sample_window(end), time_swim_window(1), time_swim_window(end));
-fprintf('Zoom cycle: trial %d, samples %d to %d (%.3f to %.3f s).\n', ...
-    cycle_trial_id, cycle_start, cycle_end, cycle_start / SamplingFreq, cycle_end / SamplingFreq);
+fprintf('Saved the Figure 4 overview to %s.\n', char(out_png));
 fprintf('right swim baseline/scale: %.6g / %.6g\n', swim_ch1_baseline, swim_ch1_scale);
 fprintf('left swim baseline/scale: %.6g / %.6g\n', swim_ch2_baseline, swim_ch2_scale);
 
 function plot_bilateral_swim(time_sec, ch1_up, ch2_down, green_swim, pink_swim, ...
-    out_pdf, stim_bar_intervals, direction_events, direction_colors, scale_time_s)
+    out_png, stim_bar_intervals, scale_time_s)
 fig = figure('Color', 'w', ...
     'Units', 'pixels', ...
     'Position', [250 250 760 420], ...
@@ -132,67 +111,15 @@ plot(ax, [time_sec(1), time_sec(end)], [0, 0], '-', ...
     'Color', [0.55 0.55 0.55], ...
     'LineWidth', 0.6);
 
-has_direction_events = ~isempty(direction_events);
-if has_direction_events
-    arrow_y = -1.20;
-    arrow_dx = max(2.0, 0.020 * (time_sec(end) - time_sec(1)));
-    arrow_dy = 0.12;
-    for k = 1:size(direction_events, 1)
-        dir_id = direction_events(k, 3);
-        mid_s = mean(direction_events(k, 1:2));
-        theta = -pi/2 - (dir_id - 1) * pi / 6;
-        quiver(ax, mid_s, arrow_y, cos(theta) * arrow_dx, sin(theta) * arrow_dy, ...
-            0, ...
-            'Color', direction_colors(dir_id, :), ...
-            'LineWidth', 1.4, ...
-            'MaxHeadSize', 1.2);
-    end
-    ylim(ax, [-1.35 1.08]);
-else
-    ylim(ax, [-1.08 1.08]);
-end
-
+ylim(ax, [-1.08 1.08]);
 xlim(ax, [time_sec(1), time_sec(end)]);
 draw_time_scale_bar(ax, scale_time_s);
 style_axes(ax);
 
-exportgraphics(fig, out_pdf, ...
-    'ContentType', 'vector', ...
+exportgraphics(fig, out_png, ...
+    'Resolution', 300, ...
     'BackgroundColor', 'white');
 close(fig);
-end
-
-function [cycle_start, cycle_end, trial_id] = find_nth_complete_orientation_cycle( ...
-    stages, window_start, window_end, nth_cycle)
-n_trials = min(arrayfun(@(s) numel(s.onset), stages));
-overlap_trials = [];
-
-for t = 1:n_trials
-    cycle_start_candidate = min(arrayfun(@(s) s.onset(t), stages));
-    cycle_end_candidate = max(arrayfun(@(s) s.offset(t), stages));
-    if cycle_end_candidate >= window_start && cycle_start_candidate <= window_end
-        overlap_trials(end + 1) = t;
-    end
-end
-
-if numel(overlap_trials) < nth_cycle
-    error('Only %d orientation cycles overlap with the swim window; cannot select cycle %d.', ...
-        numel(overlap_trials), nth_cycle);
-end
-
-trial_id = overlap_trials(nth_cycle);
-cycle_start = min(arrayfun(@(s) s.onset(trial_id), stages));
-cycle_end = max(arrayfun(@(s) s.offset(trial_id), stages));
-end
-
-function stage_events = collect_stage_events(stages, trial_id, sampling_freq)
-stage_events = zeros(numel(stages), 3);
-for dir_id = 1:numel(stages)
-    stage_events(dir_id, 1) = stages(dir_id).onset(trial_id) / sampling_freq;
-    stage_events(dir_id, 2) = stages(dir_id).offset(trial_id) / sampling_freq;
-    stage_events(dir_id, 3) = dir_id;
-end
-stage_events = sortrows(stage_events, 1);
 end
 
 function stim_bar_intervals = collect_stim_on_intervals( ...
@@ -241,14 +168,6 @@ if ~isempty(stim_bar_intervals)
     stim_bar_intervals = sortrows(stim_bar_intervals, 1);
     stim_bar_intervals = unique(round(stim_bar_intervals * sampling_freq) / sampling_freq, 'rows');
 end
-end
-
-function colors = make_direction_colors()
-colors = hsv(12);
-colors_hsv = rgb2hsv(colors);
-colors_hsv(:, 2) = colors_hsv(:, 2) * 0.65;
-colors_hsv(:, 3) = colors_hsv(:, 3) * 0.85;
-colors = hsv2rgb(colors_hsv);
 end
 
 function style_axes(ax)

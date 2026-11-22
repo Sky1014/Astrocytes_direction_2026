@@ -1,45 +1,65 @@
-# Code Description
+# Astroglial calcium and fictive swimming data
 
-This repository provides MATLAB example code for reading, aligning, quality-checking, and analyzing processed whole-brain astrocytic calcium imaging data, frame-aligned visual-motion stimulus traces, bilateral fictive-swimming recordings, and ROI metadata associated with direction-dependent astroglial responses in larval zebrafish.
+The MATLAB examples use the `fish_4` recording from the released dataset. In each figure script, set `release_dir` to the local root of the downloaded dataset and run the script from MATLAB. The scripts save their PNG outputs in `figures/` and add a suffix if a file already exists.
 
-## Repository structure
+## Figure examples
 
-- Root directory: main MATLAB scripts for figure generation, swim quality-control plots, and motion quality-control plots.
-- `astro_functions/`: bundled helper functions used by the main scripts. These helper functions use the `_astrodir2026` suffix to avoid name collisions with similarly named functions in other MATLAB projects.
-- `README.md`: this file.
+### Figure 4 overview
 
-Each main script adds `astro_functions/` to the MATLAB path at runtime, so the scripts can be run from the repository root without adding external project-specific helper folders.
+Run [Figure4_overview.m](Figure4_overview.m) to plot the aligned left and right fictive-swim traces across multiple stimulus cycles.
 
-## Main scripts
+![Figure 4 overview showing bilateral fictive swimming](figures/figure4.png)
 
-### `D3_NB_Figure_withSwim.m`
+### Figure 5
 
-Generates an example figure combining directional visual stimulation, astrocytic calcium activity, and swim signals. The script loads swim traces, visual stimulus timing, imaging frame timing, ROI calcium traces, and ROI metadata from one fish record. It identifies direction-related astrocytic ROIs using 12 direction-specific stimulus kernels, plots direction-colored average calcium traces, and overlays stimulus bars, direction markers, and swim traces.
+Run [Figure5_overview.m](Figure5_overview.m) to plot the direction-grouped astroglial calcium traces alongside the stimulus timing and bilateral fictive-swim signals. The script can reuse a trace cache if the optional `mode1_trace_cache_dir` exists.
 
-### `NB_direction_cell_fluorescence_map_20260704.m`
+The Figure 5 script uses the `gist_rainbow` colormap from [slanCM (200 colormaps)](https://www.mathworks.com/matlabcentral/fileexchange/120088-200-colormaps) by Zhaoxu Liu (slandarer). See the [upstream license](astro_functions/LICENSE-slanCM.txt).
 
-Plots the spatial distribution of direction-preferring astrocytic ROIs. The script estimates each ROI's preferred direction using either a regressor-based or trial-peak-based method and overlays selected ROIs on an average brain image or registered template.
+![Figure 5 showing astroglial calcium traces and bilateral fictive swimming](figures/figure5.png)
 
-### `prepare_swim_quality_traces_D3.m`
+## Preprocessing examples
 
-Generates bilateral swim recording-quality overview plots. The script loads swim traces, visual stimulus timing, and stage information, applies display-oriented percentile baseline subtraction and scaling, and exports overview and zoomed swim quality-control figures.
+These scripts require the corresponding registered imaging inputs and MATLAB toolboxes. Set the input paths in each script before running it. The bundled MEX binaries are for 64-bit Windows MATLAB. The TIFF links below point to copies of the original fish_4 outputs. Open multipage TIFFs in ImageJ to browse the planes. The segmentation TIFF is tracked with Git LFS.
 
-### `prepare_swim_quality_traces_D3_cycle03_dirs05_09.m`
+| Step | MATLAB script | Example output from fish_4 |
+| --- | --- | --- |
+| 1. ROI segmentation | [preprocessing_step1.m](preprocessing_step1.m) | [Segmentation](figures/preprocessing_1.tif) |
+| 2. Motion quality control | [preprocessing_step2.m](preprocessing_step2.m) | [Motion time course](figures/preprocessing_2_1.tif), [motion summary graph](figures/preprocessing_2_2.tif), [motion maps](figures/preprocessing_2_3.tif) |
+| 3. ROI fluorescence extraction and normalization | [preprocessing_step3.m](preprocessing_step3.m) | Processed fluorescence traces and metadata |
 
-Generates focused zoom-in plots for two selected direction regions within the third orientation cycle. The output is a two-panel PDF for inspecting bilateral swim recording quality around selected stimulus periods.
+Scripts load bundled MATLAB helpers, MEX binaries, and their source files from `astro_functions/`.
 
-### `plot_motion_param_depth_summary.m`
+## Reading the released `.stackf` files
 
-Creates depth-resolved summary plots of motion drift from `motion_param.mat`. The script calculates mean and SEM values for XY displacement and Z displacement across segmented-grid regions and exports PDF summaries.
+Each `cell_resp_processed.stackf` is a headerless binary file containing
+little-endian IEEE 754 float32 values. The accompanying
+`cell_resp_dim_processed.mat` provides `cell_resp_dim = [n_roi, n_frames]`.
+The matrix is serialized in MATLAB column-major order: all ROI values for the
+first imaging volume come first, followed by all ROI values for the second
+volume, and so on. The expected file size is `4 * n_roi * n_frames` bytes.
+The stored values are baseline-offset normalized fluorescence. Subtract 1 to
+obtain the corresponding delta F/F0 values.
 
-### `plot_plane12_xy_z_tcourse_shaded_seconds.m`
+The bundled Windows MATLAB reader calls
+`astro_functions/read_LSstack_fast_float_mex64_astrodir2026.mexw64`. Its C++
+source is
+[`astro_functions/read_LSstack_fast_float_mex64_astrodir2026.cpp`](astro_functions/read_LSstack_fast_float_mex64_astrodir2026.cpp).
+The format can also be read directly without MATLAB. For example, from the
+directory containing the two files:
 
-Plots XY and Z motion time courses for imaging plane 12. The script reads saved motion time-course data and uses `frames.mat` to convert frame indices to seconds.
+```python
+from pathlib import Path
 
-### `plot_plane12_motion_patches.m`
+import numpy as np
+from scipy.io import loadmat
 
-Visualizes segmented-grid motion patches on the average image of imaging plane 12. The script generates quality-control figures showing Z displacement as colored patches and XY displacement as arrows.
+path = Path("cell_resp_processed.stackf")
+n_roi, n_frames = map(int, loadmat("cell_resp_dim_processed.mat")["cell_resp_dim"].ravel())
+if path.stat().st_size != 4 * n_roi * n_frames:
+    raise ValueError("The stackf file size does not match cell_resp_dim.")
 
-## Helper functions
-
-The `astro_functions/` folder contains local copies of the custom functions required by the scripts, including file naming, swim preprocessing, TIFF/NRRD reading, light-sheet stack reading, direction-regressor construction, and colormap generation. The bundled `read_LSstack_fast_float_mex64_astrodir2026.mexw64` file is required by `read_LSstack_fast_float_astrodir2026.m`, and `slanCM_Data.mat` is required by `slanCM_astrodir2026.m`.
+fluorescence = np.memmap(
+    path, dtype="<f4", mode="r", shape=(n_roi, n_frames), order="F"
+)
+```

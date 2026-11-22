@@ -1,4 +1,10 @@
 function colorList=slanCM_astrodir2026(type,num)
+% Adapted from slanCM (200 colormaps) by Zhaoxu Liu (slandarer).
+% Copyright (c) 2022, Zhaoxu Liu. All rights reserved.
+% https://www.mathworks.com/matlabcentral/fileexchange/120088-200-colormaps
+% Renamed to avoid name conflicts with existing slanCM functions on the MATLAB path.
+% The bundled slanCM_Data.mat is loaded from this function's directory.
+% See LICENSE-slanCM.txt for the original license terms.
 
 if nargin<2
     num=256;
