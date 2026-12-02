@@ -19,8 +19,8 @@ for fnum=1:length(input_dirs)
     sample_rate = round(str2double(fgetl(fid)), 1);
     fclose(fid);
     zcycle=20;
-    xypixeldist=0.406;
-    zpixeldist=5;
+    temp_1=0.406;
+    temp_2=8; 
     mask_files = dir(fullfile(input_dir, 'cellmask_*.tif'));
     mask_files = mask_files(~[mask_files.isdir]);
     
@@ -214,10 +214,10 @@ for fnum=1:length(input_dirs)
         motion_param(zz).tilt=tilt;
         motion_param(zz).tilt_med=tilt_med;
         motion_param(zz).indslist=indslist2;
-        motion_param(zz).xymove_av=mean(sqrt(tilt_med(:,1).^2 + tilt_med(:,2).^2))*xypixeldist;
-        motion_param(zz).xymove_sd=std(sqrt(tilt_med(:,1).^2 + tilt_med(:,2).^2)*xypixeldist,[],1);
-        motion_param(zz).zmove_av=mean(abs(tilt_med(:,3)))*zpixeldist;
-        motion_param(zz).zmove_sd=std(abs(tilt_med(:,3))*zpixeldist);
+        motion_param(zz).xymove_av=mean(sqrt(tilt_med(:,1).^2 + tilt_med(:,2).^2))*temp_1;
+        motion_param(zz).xymove_sd=std(sqrt(tilt_med(:,1).^2 + tilt_med(:,2).^2)*temp_1,[],1);
+        motion_param(zz).zmove_av=mean(abs(tilt_med(:,3)))*temp_2;
+        motion_param(zz).zmove_sd=std(abs(tilt_med(:,3))*temp_2);
 
 
    
@@ -235,9 +235,11 @@ for fnum=1:length(input_dirs)
     for zz=1:length(zlist)
         if length(xtcourse)==size(move_tcourse(zz).rs_ave_xy,2)
             clf(h1);
-            errorbar(xtcourse,move_tcourse(zz).rs_ave_xy*xypixeldist, move_tcourse(zz).rs_std_xy*xypixeldist,'mo-','linewidth',2);hold on;
-            errorbar(xtcourse,move_tcourse(zz).rs_ave_z*zpixeldist , move_tcourse(zz).rs_std_z*zpixeldist ,'co-','linewidth',2);hold off;
-            ylim([-10 10]);xlim([0 max(xtcourse)]);
+            errorbar(xtcourse,move_tcourse(zz).rs_ave_xy*temp_1, move_tcourse(zz).rs_std_xy*temp_1,'mo-','linewidth',2);hold on;
+            errorbar(xtcourse,move_tcourse(zz).rs_ave_z*temp_2 , move_tcourse(zz).rs_std_z*temp_2 ,'co-','linewidth',2);hold off;
+            zEnvelope = (abs(move_tcourse(zz).rs_ave_z) + move_tcourse(zz).rs_std_z) * temp_2;
+            ySpan = max([10, 1.05 * zEnvelope]);
+            ylim([-ySpan ySpan]);xlim([0 max(xtcourse)]);
             title({['Plane',num2str(zz),': motion timecourse'],'magenta=xy, cyan=z'});
             CC=getframe(h1);    
             movegraph(zz).graph=CC.cdata;
@@ -323,7 +325,7 @@ for fnum=1:length(input_dirs)
     for zz=1:length(zlist)
         indslist=output(zz).indslist2;
         tilt=output(zz).tilt_med;
-        plot(ones(1,length(output(zz).indslist2))*zz,sqrt(tilt(:,1).^2+tilt(:,2).^2)*xypixeldist,'.');hold on;
+        plot(ones(1,length(output(zz).indslist2))*zz,sqrt(tilt(:,1).^2+tilt(:,2).^2)*temp_1,'.');hold on;
     end
     errorbar([motion_param(zlist).xymove_av],[motion_param(zlist).xymove_sd],'r','LineWidth',2,'LineStyle','none');
     scatter(zlist,[motion_param.xymove_av],'ro','fill');hold off;
@@ -333,11 +335,13 @@ for fnum=1:length(input_dirs)
     for zz=1:length(zlist)
         indslist=output(zz).indslist2;
         tilt=output(zz).tilt_med;
-        plot(ones(1,length(output(zz).indslist2))*zz,abs(tilt(:,3))*zpixeldist,'.');hold on;
+        plot(ones(1,length(output(zz).indslist2))*zz,abs(tilt(:,3))*temp_2,'.');hold on;
     end
     errorbar([motion_param.zmove_av],[motion_param.zmove_sd],'r','LineWidth',2,'LineStyle', 'none');
     scatter(zlist,[motion_param.zmove_av],'ro','fill');hold off;
-    xlim([min(zlist)-1 max(zlist)+1]);ylim([-1 10]);title('Z motion');
+    zTileMax = arrayfun(@(m) max(abs(m.tilt_med(:,3))) * temp_2, motion_param);
+    zUpper = max([10, 1.05 * zTileMax, 1.05 * ([motion_param.zmove_av] + [motion_param.zmove_sd])]);
+    xlim([min(zlist)-1 max(zlist)+1]);ylim([-1 zUpper]);title('Z motion');
 
 
     set(h3,'PaperPositionMode','auto'); 

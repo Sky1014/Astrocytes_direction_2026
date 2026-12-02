@@ -1,11 +1,11 @@
-
+ 
 clear all;close all;
 addpath(fullfile(fileparts(mfilename('fullpath')), 'astro_functions'));
 tic
 img_dir='F:\Data\Lightsheet\Astrocytes_direction\NB_data_release\fish_4\imaging\fish_4_registered\';
 
 dim=read_LSstack_size_astrodir2026(fullfile(img_dir,'\Stack dimensions.log'));
-
+ 
 
 info = imfinfo([img_dir, '\ave.tif']);
 numberOfPages = length(info);

@@ -20,13 +20,15 @@ The Figure 5 script uses the `gist_rainbow` colormap from [slanCM (200 colormaps
 
 ## Preprocessing examples
 
-These scripts require the corresponding registered imaging inputs and MATLAB toolboxes. Set the input paths in each script before running it. The bundled MEX binaries are for 64-bit Windows MATLAB. The TIFF links below point to copies of the original fish_4 outputs. Open multipage TIFFs in ImageJ to browse the planes. The segmentation TIFF is tracked with Git LFS.
+These scripts require the corresponding registered imaging inputs and MATLAB toolboxes. Set the input paths in each script before running it. The bundled MEX binaries are for 64-bit Windows MATLAB. The TIFF links below show example outputs from `fish_4`. Open multipage TIFFs in ImageJ to browse the planes. The segmentation TIFF is tracked with Git LFS.
 
 | Step | MATLAB script | Example output from fish_4 |
 | --- | --- | --- |
 | 1. ROI segmentation | [preprocessing_step1.m](preprocessing_step1.m) | [Segmentation](figures/preprocessing_1.tif) |
-| 2. Motion quality control | [preprocessing_step2.m](preprocessing_step2.m) | [Motion time course](figures/preprocessing_2_1.tif), [motion summary graph](figures/preprocessing_2_2.tif), [motion maps](figures/preprocessing_2_3.tif) |
+| 2. Motion quality control | [preprocessing_step2.m](preprocessing_step2.m) | [Residual displacement by imaging plane](figures/preprocessing_2_1.tif), [residual motion maps](figures/preprocessing_2_2.tif) |
 | 3. ROI fluorescence extraction and normalization | [preprocessing_step3.m](preprocessing_step3.m) | Processed fluorescence traces and metadata |
+
+The residual displacement graph shows tile-level XY and Z displacement after registration. Red markers and error bars show the mean ± SD across tiles in each imaging plane. Axial displacement is converted to micrometers using the 8 µm spacing between acquired planes.
 
 Scripts load bundled MATLAB helpers, MEX binaries, and their source files from `astro_functions/`.
 

@@ -8,7 +8,7 @@ motion_name = [input_dir, '\motion_tcourse.tif'];
 frame_text = fileread(fullfile(input_dir, 'minANDmax.txt'));
 maxframe_token = regexp(frame_text, 'maxframe\s*=\s*(\d+)', 'tokens', 'once');
 ending_frame = str2double(maxframe_token{1});
-
+ 
 fid = fopen(fullfile(input_dir, 'Stack_frequency.txt'), 'r');
 frame_rate = round(str2double(fgetl(fid)), 1);
 fclose(fid);
